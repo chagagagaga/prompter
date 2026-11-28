@@ -202,6 +202,7 @@ details[open] > summary h3::after { content: " ⌄"; }
 .cal-empty button { margin-top: 12px; background: var(--card2); border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 14px; }
 .cal-hint { color: var(--mute); font-size: 11px; text-align: center; margin-top: 14px; }
 .vlab{font-weight:700;font-size:15px;margin:4px 0 6px}
+.vers{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}.vers .tab{font-size:14px;font-weight:700;cursor:pointer}
 .scores-under{margin:6px 2px 4px;font-size:13px;line-height:1.6;color:var(--mute,#888)}.scores-under .ok{color:#2e9e5b}.scores-under .mid{color:#c98a12}.scores-under .bad{color:#d0453b}
 /* 17.11 «💡 Мои идеи» */
 .tab[data-t="ideas"] { background: rgba(255,214,10,.14); border-color: rgba(255,214,10,.45); color: var(--accent); }
@@ -268,7 +269,7 @@ details[open] > summary h3::after { content: " ⌄"; }
 })();
 </script>
 <script>
-const APP_VER = "2026-11-25-cache2";  // bump on every change: an old copy cached by Telegram reloads itself
+const APP_VER = "2026-11-29-vers1";  // bump on every change: an old copy cached by Telegram reloads itself
 const TG = window.Telegram && Telegram.WebApp && Telegram.WebApp.platform && Telegram.WebApp.platform !== "unknown" ? Telegram.WebApp : null;
 // keyboard button launch: no initData, sendData works; inline / menu launch: initData set, sendData doesn't
 const KB = TG && !TG.initData;
@@ -443,7 +444,7 @@ async function prefetchAll() {
     while (userLoading) await new Promise((r) => setTimeout(r, 300));
     await preload(x);
   }
-  try { const c = await caches.open(VC); const keep = new Set(DATA.items.filter((x) => x.video).map((x) => "v/" + x.video));
+  try { const c = await caches.open(VC); const keep = new Set(); DATA.items.forEach((x) => [x.video, x.trial, x.alt].forEach((n) => n && keep.add("v/" + n)));
     for (const r of await c.keys()) { const k = new URL(r.url).pathname.split("/reels/").pop(); if (k.startsWith("v/") && !k.startsWith("v/../") && !keep.has(k)) c.delete(r); } } catch (e) {}
 }
 const nm = (x) => x.num || (x.state === "review" ? `Сценарий ${x.lang} ${x.id.slice(-2)}` : `${x.lang} ${x.id.slice(-2)}`);
@@ -525,7 +526,7 @@ async function load() {
     if (cur) { const x = DATA.items.find((i) => i.id === cur), o = prev && prev.items.find((i) => i.id === cur);
       // 06.11: a refresh redrew only the text part of an open card: a new version (video, trial, the scores under the
       // video, storyboard sheets) stayed old on the screen until he closed and reopened it. Not while he types a note.
-      const med = (y) => JSON.stringify(y ? [y.video, y.trial, y.scores, y.cap_scores, y.text_scores, y.frames] : null);
+      const med = (y) => JSON.stringify(y ? [y.video, y.trial, y.alt, y.alt_on, y.scores, y.cap_scores, y.text_scores, y.frames] : null);
       const typing = $("#form") && ($("#form").classList.contains("on") || ($("#txt") && $("#txt").value));
       if (x) { if (o && med(o) !== med(x) && !typing) { infoSig = ""; fillDetail(x); } else fillDetail(x, false); } }
   } catch (e) { if (!DATA) $("#lock").textContent = "Не открылось: неверный ключ или нет сети."; else $("#upd").innerHTML = "⚠️ нет сети · данные от " + DATA.updated + " (Алматы)"; }
@@ -822,6 +823,26 @@ function scoreLines(x) {
 // 12.11 (Fable 4.2): «Видео ещё делается» stood on 146 reels that were out long ago (their preview is removed 3 days after)
 const noVideo = (x) => x.state === "script" ? "Ещё не записан" : x.state === "done" && x.out ? "Превью убрано через 3 дня после выхода. Ссылки на посты ниже"
   : x.state === "off" ? "Превью не хранится для «Не выкладываем»" : "Видео ещё делается";
+// 29.11, Alex: «внутри карточки ролика… Instagram… YouTube, TikTok… разные концовки, чтобы я их тоже смотрел, проверял»:
+// the versions of a reel are tabs over ONE player (only the chosen one loads, so a card opens twice as fast as with
+// two players): Instagram (the main reel), YouTube · TikTok (its own ending, x.alt), and for RU the Instagram trial.
+// EN never has a trial tab.
+let VER = "main";
+function versOf(x) {
+  if (x.long || x.state === "review") return [];
+  const v = [["main", x.alt_on ? "Instagram" : "🎬 Основная", x.video, x.alt_on ? "Instagram: основная версия с концовкой для Instagram" : "Основная версия (лента, все площадки)"]];
+  if (x.alt_on) v.push(["alt", "YouTube · TikTok", x.alt, "YouTube и TikTok: та же версия со своей концовкой"]);
+  if (x.lang === "RU" && x.trial) v.push(["trial", "🧪 Пробный Instagram", x.trial, "Пробная версия (только Instagram)" + (x.trial_hook ? " · хук: " + x.trial_hook : "")]);
+  return v.length > 1 ? v : [];
+}
+function showVer(x, k) {
+  const v = versOf(x).find((a) => a[0] === k); if (!v) return;
+  VER = k;
+  document.querySelectorAll(".vers .tab").forEach((b) => b.classList.toggle("on", b.dataset.ver === k));
+  const l = $("#vlab"); if (l) l.textContent = v[3];
+  if (v[2]) video(Object.assign({}, x, { video: v[2], _ver: k }));
+  else { stopPlayer(); const p = $("#player"); if (p) p.innerHTML = '<div class="ld">Эта версия ещё готовится для приложения, появится через несколько минут</div>'; }
+}
 async function video(x, pid = "player") {
   const p = $("#" + pid);
   if (!x.video) { p.innerHTML = `<div class="ld">${noVideo(x)}</div>`; return; }
@@ -833,6 +854,7 @@ async function video(x, pid = "player") {
     if (!vids[x.video]) { p.innerHTML = '<div class="ld">Видео не загрузилось</div>'; return; }
   }
   if (cur !== x.id || !document.body.contains(p)) return;
+  if (pid === "player" && (x._ver || "main") !== VER) return;  // 29.11: he switched to another version while this one loaded
   // 26.10, Alex «основная версия не грузится, плей не нажимается»: the trial player's stopPlayer() emptied the main
   // player's src. Only the main player resets the page's players; the trial one just pauses the others when it plays.
   // 26.10, Alex (RU 50): «наслоение двух голосов в самом начале, концовка без звука»: the 30 s sync re-rendered the card
@@ -1046,7 +1068,7 @@ function infoHtml(x) {
     h += `<div class="box"><h3>Оценки агентов · <span class="sc total ${clsOf(avg)}" style="font-size:15px">общая ${esc(String(avg))}</span>${x.deep ? ` · 📖 развёрнутый, ${x.words} слов` : ""}</h3><div class="row" style="flex-wrap:wrap;gap:6px">${Object.entries(x.scores).map(([k, v]) => `<span class="chip">${esc(k)} ${sc(Number(v))}</span>`).join("")}</div></div>`;
   }
   h += blockHtml(x);
-  if (x.trial !== undefined && (x.trial || x.trial_hook)) h += `<div class="box"><h3>🧪 Пробная версия (только Instagram)</h3><div class="hint" style="font-size:14px">Хук: ${esc(x.trial_hook || "")}<br>Другие картинки и кадр 0. Выйдет пробным роликом, основная лента её не видит.</div>${(x.trial_notes||[]).length ? `<div class="hint" style="color:#c80">⚠️ Пришла с замечаниями (не прошла проверку после доработки), решай сам:<br>${x.trial_notes.map(esc).join("<br>")}</div>` : ""}${x.trial ? `<div class="hint">Видео пробной версии открыто вверху, под основной.</div>` : `<div class="hint">${noVideo(x)}</div>`}</div>`;
+  if (x.trial !== undefined && (x.trial || x.trial_hook)) h += `<div class="box"><h3>🧪 Пробная версия (только Instagram)</h3><div class="hint" style="font-size:14px">Хук: ${esc(x.trial_hook || "")}<br>Другие картинки и кадр 0. Выйдет пробным роликом, основная лента её не видит.</div>${(x.trial_notes||[]).length ? `<div class="hint" style="color:#c80">⚠️ Пришла с замечаниями (не прошла проверку после доработки), решай сам:<br>${x.trial_notes.map(esc).join("<br>")}</div>` : ""}${x.trial ? `<div class="hint">Видео пробной версии: вкладка «🧪 Пробный Instagram» над плеером.</div>` : `<div class="hint">${noVideo(x)}</div>`}</div>`;
   if (x.hookdir) h += hookHtml(x.hookdir);
   if (x.audio && (x.state === "review" || x.state === "script")) h += karaokeHtml(x);
   if ((x.tail || []).length && (x.state === "review" || x.state === "script")) h += tailHtml(x);
@@ -1241,13 +1263,13 @@ function fillDetail(x, withVideo = true) {
     stopPlayer();
     const i = shown.findIndex((y) => y.id === x.id);
     setTimeout(() => (pre[x.video] || Promise.resolve()).then(() => [shown[i + 1], shown[i - 1]].forEach((y) => y && preload(y))), 0);
-    // 25.10, Alex: main and trial open one under the other, each with its label on top
-    const two = x.state !== "review" && x.trial;
-    $("#detail").innerHTML = (x.state === "review" ? "" : (two ? `<div class="vlab">🎬 Основная версия (лента, все площадки)</div>` : "") + `<div class="player${x.long ? " wide" : ""}" id="player"></div>
-      <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="more" id="fs" style="padding:0">⛶ На весь экран</button></div>` + scoreLines(x)
-      + (two ? `<div class="vlab" style="margin-top:14px">🧪 Пробная версия (только Instagram)${x.trial_hook ? ` · хук: ${esc(x.trial_hook)}` : ""}</div><div class="player" id="player2"></div>` : "")) + `<div id="info"></div>`;
+    // 25.10, Alex: main and trial each with its label. 29.11: the versions are tabs over one player (versOf / showVer)
+    const vers = versOf(x);
+    VER = "main";
+    $("#detail").innerHTML = (x.state === "review" ? "" : (vers.length ? `<div class="vers">${vers.map((v) => `<button class="tab${v[0] === "main" ? " on" : ""}" data-ver="${v[0]}">${esc(v[1])}</button>`).join("")}</div><div class="vlab" id="vlab">${esc(vers[0][3])}</div>` : "") + `<div class="player${x.long ? " wide" : ""}" id="player"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="more" id="fs" style="padding:0">⛶ На весь экран</button></div>` + scoreLines(x)) + `<div id="info"></div>`;
     if (x.state !== "review") video(x);
-    if (two) video(Object.assign({}, x, { video: x.trial }), "player2");
+    document.querySelectorAll(".vers .tab").forEach((b) => b.onclick = () => { const y = (DATA.items.find((i) => i.id === x.id)) || x; showVer(y, b.dataset.ver); });
     // 18.10, Alex: «не работает кнопка на весь экран». Native fullscreen is refused inside Telegram / before metadata, and a
     // fixed player inside the card sheet stays clipped by it. The video element moves into its own layer on <body>
     // (all screen, black, ✕ to close, the same playback continues), then back into the card.
