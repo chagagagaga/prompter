@@ -241,6 +241,7 @@ details[open] > summary h3::after { content: " ⌄"; }
   </div>
   <div class="tabs" id="tabs"></div>
   <div class="tabs sub" id="stabs"></div>
+  <div class="tabs sub" id="ftabs"></div>
 </header>
 <div class="ptr" id="ptr">Отпусти, чтобы обновить</div>
 <main id="list"><div class="lock" id="lock">Загружаю…</div></main>
@@ -269,7 +270,7 @@ details[open] > summary h3::after { content: " ⌄"; }
 })();
 </script>
 <script>
-const APP_VER = "2026-11-29-vers1";  // bump on every change: an old copy cached by Telegram reloads itself
+const APP_VER = "2026-12-28-fmt1";  // bump on every change: an old copy cached by Telegram reloads itself
 const TG = window.Telegram && Telegram.WebApp && Telegram.WebApp.platform && Telegram.WebApp.platform !== "unknown" ? Telegram.WebApp : null;
 // keyboard button launch: no initData, sendData works; inline / menu launch: initData set, sendData doesn't
 const KB = TG && !TG.initData;
@@ -463,7 +464,7 @@ const eff = (x) => { const p = pendOf(x); if (!p) return x.state;
 // moves the card at once (like the reels), the sheet's answer takes over when it comes
 const SUBS = [["you", "Ждут тебя"], ["edit", "На правке"], ["ok", "✅ Одобрены"], ["trash", "🗑 Мусор"], ["reserve", "Резерв"]];
 const SUBN = { you: "Ждут тебя", edit: "На правке", ok: "✅ Одобрены, ждут записи", trash: "🗑 Мусор", reserve: "Резерв" };
-let sub = "you";
+let sub = "you", fmt = (() => { try { return localStorage.getItem("fmt") || ""; } catch (e) { return ""; } })();  // 28.12 Alex: face / animation apart
 const sgOf = (x) => { const p = pendOf(x);
   if (p && x.state === "review") { if (p.c === "ap") return "ok"; if (p.c === "tr") return "trash"; if (["ed", "rw"].includes(p.c)) return "edit"; }
   // 19.10: decided by the status too, so a fix needs no bot restart: an approved script is «Одобрены» until recorded,
@@ -752,7 +753,11 @@ function render() {
     : t === "status" ? ["work", "queue"].includes(eff(x)) : t === "scripts" ? st(x) === t && ["you", "edit"].includes(sgOf(x))
     : t === "you" ? st(x) === "you" || (st(x) === "scripts" && sgOf(x) === "you") : st(x) === t).length;
   $("#tabs").innerHTML = TABS.map(([k, v]) => `<button class="tab ${k === tab ? "on" : ""}" data-t="${k}">${v}<b>${k === "cal" ? calCount() : k === "ideas" ? (ideaCnt() || "") : cnt(k)}</b></button>`).join("");
-  const scr = base.filter((x) => st(x) === "scripts");
+  const fOk = (x) => !fmt || (fmt === "anim" ? !!x.anim : !x.anim);
+  const scrAll = base.filter((x) => st(x) === "scripts"), scr = scrAll.filter(fOk);
+  const fSub = scrAll.filter((x) => sgOf(x) === sub);
+  $("#ftabs").innerHTML = tab !== "scripts" || q ? "" : [["", "Все", fSub.length], ["face", "👤 С лицом", fSub.filter((x) => !x.anim).length], ["anim", "🎨 Анимации", fSub.filter((x) => !!x.anim).length]]
+    .map(([k, v, n]) => `<button class="tab ${k === fmt ? "on" : ""}" data-f="${k}">${v}<b>${n}</b></button>`).join("");
   $("#stabs").innerHTML = tab !== "scripts" || q ? "" : SUBS.map(([k, v]) => { const xs = scr.filter((x) => sgOf(x) === k);
     const by = lang ? "" : ["RU", "EN"].map((l) => `<i>${l} ${xs.filter((x) => x.lang === l).length}</i>`).join("");
     return `<button class="tab ${k === sub ? "on" : ""}" data-s="${k}">${v}<b>${xs.length}</b>${by}</button>`; }).join("");
@@ -760,7 +765,7 @@ function render() {
   if (tab === "status" && !q) { shown = base.filter((x) => !side(x)); statusView(shown); return; }
   if (tab === "cal" && !q) { calView(); return; }
   shown = base.filter((x) => q || (tab === "all" ? !(st(x) === "scripts" && ["trash", "reserve"].includes(sgOf(x)))
-    : tab === "scripts" ? st(x) === "scripts" && sgOf(x) === sub
+    : tab === "scripts" ? st(x) === "scripts" && sgOf(x) === sub && fOk(x)
     : tab === "anim" ? x.anim && st(x) !== "scripts" && st(x) !== "off"  // 25.10, Alex: all animations in one place
     : st(x) === tab));
   if (q && !shown.length) shown = base;
@@ -1442,6 +1447,7 @@ $("#list").onclick = (e) => {
 };
 try { tab = localStorage.getItem("tab") || "you"; } catch (e) {}
 try { sub = localStorage.getItem("sub") || "you"; } catch (e) {}
+$("#ftabs").onclick = (e) => { const t = e.target.closest(".tab"); if (t) { fmt = t.dataset.f || ""; try { localStorage.setItem("fmt", fmt); } catch (e) {} render(); window.scrollTo(0, 0); } };
 $("#stabs").onclick = (e) => { const t = e.target.closest(".tab"); if (t) { sub = t.dataset.s; try { localStorage.setItem("sub", sub); } catch (e) {} render(); window.scrollTo(0, 0); } };
 $("#tabs").onclick = (e) => { const t = e.target.closest(".tab"); if (t) { tab = t.dataset.t; try { localStorage.setItem("tab", tab); } catch (e) {} render(); window.scrollTo(0, 0); } };
 document.querySelectorAll(".lang button").forEach((b) => b.onclick = () => {
